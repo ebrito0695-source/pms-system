@@ -1,0 +1,232 @@
+{
+  "entities": {
+    "Vessel": {
+      "title": "Vessel",
+      "description": "Master vessel record for M/Y Lady K holding global PMS backup and work order sequence metadata.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastBackupDate": { "type": "string", "maxLength": 40 },
+        "lastBackupBy": { "type": "string", "maxLength": 120 },
+        "nextWoNumber": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["name", "ownerId", "createdAt", "updatedAt"]
+    },
+    "VesselMember": {
+      "title": "VesselMember",
+      "description": "RBAC membership and granular permission profile for a verified vessel crew member.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "roleLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "active": { "type": "boolean" },
+        "manageUsers": { "type": "boolean" },
+        "manageAreasEquipment": { "type": "boolean" },
+        "deleteEquipment": { "type": "boolean" },
+        "managePms": { "type": "boolean" },
+        "completePms": { "type": "boolean" },
+        "deletePms": { "type": "boolean" },
+        "manageSpares": { "type": "boolean" },
+        "deleteSpares": { "type": "boolean" },
+        "printReports": { "type": "boolean" },
+        "manageBackups": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "roleLabel", "active", "createdAt", "updatedAt"]
+    },
+    "Area": {
+      "title": "Area",
+      "description": "Vessel compartment or area (e.g., Engine Room, Bridge, Deck).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "color": { "type": "string", "maxLength": 40 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "color", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Equipment": {
+      "title": "Equipment",
+      "description": "Tracked vessel machinery/equipment with running hours, alerts, maintenance history, and optional attachment metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "areaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "manufacturer": { "type": "string", "maxLength": 120 },
+        "model": { "type": "string", "maxLength": 120 },
+        "serial": { "type": "string", "maxLength": 120 },
+        "criticality": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "accumulatedHours": { "type": "number" },
+        "totalHours": { "type": "number" },
+        "alerts": { "type": "array" },
+        "history": { "type": "array" },
+        "attachments": { "type": "array" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "areaId", "name", "ownerId", "createdAt", "updatedAt"]
+    },
+    "PmsTask": {
+      "title": "PmsTask",
+      "description": "Preventive maintenance task scheduled by calendar days/weeks/months or operating hours.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 100 },
+        "frequencyType": { "type": "string", "enum": ["time", "hours"] },
+        "everyValue": { "type": "number" },
+        "timeUnit": { "type": "string", "maxLength": 20 },
+        "intervalDays": { "type": "number" },
+        "nextDate": { "type": "string", "maxLength": 20 },
+        "intervalHours": { "type": "number" },
+        "currentHours": { "type": "number" },
+        "targetHours": { "type": "number" },
+        "lastDate": { "type": "string", "maxLength": 20 },
+        "instructions": { "type": "string", "maxLength": 2000 },
+        "history": { "type": "array" },
+        "attachments": { "type": "array" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "frequencyType", "ownerId", "createdAt", "updatedAt"]
+    },
+    "SparePart": {
+      "title": "SparePart",
+      "description": "Onboard spare parts inventory entry with minimum stock reorder alert.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "equipmentName": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "partNumber": { "type": "string", "maxLength": 100 },
+        "manufacturer": { "type": "string", "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "minimum": { "type": "number" },
+        "location": { "type": "string", "maxLength": 160 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "quantity", "minimum", "ownerId", "createdAt", "updatedAt"]
+    },
+    "WorkOrder": {
+      "title": "WorkOrder",
+      "description": "Saved sequential work order (WO-YYYY-NNNN) with status tracking and optional evidence attachments.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "woNumber": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^WO-[0-9]{4}-[0-9]{4}$" },
+        "origin": { "type": "string", "maxLength": 80 },
+        "equipmentOrSystem": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "hoursRef": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Completed"] },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 120 },
+        "issueDate": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "completedDate": { "type": "string", "maxLength": 20 },
+        "completedBy": { "type": "string", "maxLength": 120 },
+        "attachments": { "type": "array" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "woNumber", "equipmentOrSystem", "taskTitle", "status", "priority", "issueDate", "ownerId", "createdAt", "updatedAt"]
+    },
+    "SurveyLog": {
+      "title": "SurveyLog",
+      "description": "Append-only official maintenance and survey evidence log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 60 },
+        "equipmentOrArea": { "type": "string", "maxLength": 200 },
+        "task": { "type": "string", "maxLength": 200 },
+        "hours": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 2500 },
+        "user": { "type": "string", "maxLength": 120 },
+        "partsUsedSummary": { "type": "string", "maxLength": 1000 },
+        "attachments": { "type": "array" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "date", "category", "equipmentOrArea", "task", "user", "ownerId", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable change/audit trail recording who created, edited, or deleted records with timestamp.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 20 },
+        "user": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 80 },
+        "module": { "type": "string", "maxLength": 60 },
+        "target": { "type": "string", "maxLength": 200 },
+        "details": { "type": "string", "maxLength": 1500 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "date", "user", "action", "module", "target", "ownerId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/vessels/{vesselId}": {
+      "schema": { "$ref": "#/entities/Vessel" },
+      "description": "Master vessel document storing vessel metadata, 15-day backup tracking, and sequential WO counter."
+    },
+    "/vessels/{vesselId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/VesselMember" },
+      "description": "Authorized vessel crew members and granular permission flags (PII readable only by owner or admin)."
+    },
+    "/vessels/{vesselId}/areas/{areaId}": {
+      "schema": { "$ref": "#/entities/Area" },
+      "description": "Vessel areas/compartments."
+    },
+    "/vessels/{vesselId}/equipment/{equipmentId}": {
+      "schema": { "$ref": "#/entities/Equipment" },
+      "description": "Equipment items linked to vessel areas."
+    },
+    "/vessels/{vesselId}/pmsTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/PmsTask" },
+      "description": "Scheduled preventive maintenance tasks."
+    },
+    "/vessels/{vesselId}/spareParts/{spareId}": {
+      "schema": { "$ref": "#/entities/SparePart" },
+      "description": "Spare parts inventory and minimum reorder levels."
+    },
+    "/vessels/{vesselId}/workOrders/{woId}": {
+      "schema": { "$ref": "#/entities/WorkOrder" },
+      "description": "Saved sequential work orders (WO-YYYY-NNNN)."
+    },
+    "/vessels/{vesselId}/surveyLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SurveyLog" },
+      "description": "Append-only official maintenance and survey evidence log."
+    },
+    "/vessels/{vesselId}/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable change/audit trail."
+    }
+  }
+}

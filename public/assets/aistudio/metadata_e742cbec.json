@@ -1,0 +1,6 @@
+{
+  "name": "M/Y Lady K — PMS Pro",
+  "description": "Planned Maintenance System for M/Y Lady K featuring equipment tracking, preventive PMS tasks, spare parts inventory, and survey-ready audit logs and work orders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

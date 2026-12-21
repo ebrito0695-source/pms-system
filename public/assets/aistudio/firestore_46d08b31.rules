@@ -1,0 +1,498 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0 / Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // GLOBAL PRIMITIVES
+    // =========================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'e.brito0695@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function vesselPath(vesselId) {
+      return /databases/$(database)/documents/vessels/$(vesselId);
+    }
+
+    function memberPath(vesselId, uid) {
+      return /databases/$(database)/documents/vessels/$(vesselId)/members/$(uid);
+    }
+
+    function isActiveMember(vesselId) {
+      return isVerifiedUser() &&
+        exists(memberPath(vesselId, request.auth.uid)) &&
+        get(memberPath(vesselId, request.auth.uid)).data.active == true;
+    }
+
+    function memberData(vesselId) {
+      return get(memberPath(vesselId, request.auth.uid)).data;
+    }
+
+    function canReadVessel(vesselId) {
+      return isAdmin() || isActiveMember(vesselId);
+    }
+
+    function hasMemberPerm(vesselId, permKey) {
+      return isAdmin() || (
+        isActiveMember(vesselId) && memberData(vesselId)[permKey] == true
+      );
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidBoundedList(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is map);
+    }
+
+    // =========================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================
+    function isValidVessel(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'ownerId', 'lastBackupDate', 'lastBackupBy', 'nextWoNumber', 'createdAt', 'updatedAt', 'updatedBy']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidId(data.ownerId) &&
+        (!('lastBackupDate' in data) || isValidOptionalString(data.lastBackupDate, 40)) &&
+        (!('lastBackupBy' in data) || isValidOptionalString(data.lastBackupBy, 120)) &&
+        (!('nextWoNumber' in data) || (data.nextWoNumber is int && data.nextWoNumber >= 1 && data.nextWoNumber <= 999999)) &&
+        (!('updatedBy' in data) || isValidOptionalString(data.updatedBy, 120)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'roleLabel', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'roleLabel', 'email', 'active',
+          'manageUsers', 'manageAreasEquipment', 'deleteEquipment',
+          'managePms', 'completePms', 'deletePms',
+          'manageSpares', 'deleteSpares', 'printReports', 'manageBackups',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.roleLabel is string && data.roleLabel.size() >= 1 && data.roleLabel.size() <= 120 &&
+        (!('email' in data) || isValidOptionalString(data.email, 200)) &&
+        data.active is bool &&
+        (!('manageUsers' in data) || data.manageUsers is bool) &&
+        (!('manageAreasEquipment' in data) || data.manageAreasEquipment is bool) &&
+        (!('deleteEquipment' in data) || data.deleteEquipment is bool) &&
+        (!('managePms' in data) || data.managePms is bool) &&
+        (!('completePms' in data) || data.completePms is bool) &&
+        (!('deletePms' in data) || data.deletePms is bool) &&
+        (!('manageSpares' in data) || data.manageSpares is bool) &&
+        (!('deleteSpares' in data) || data.deleteSpares is bool) &&
+        (!('printReports' in data) || data.printReports is bool) &&
+        (!('manageBackups' in data) || data.manageBackups is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidArea(data) {
+      return data.keys().hasAll(['id', 'name', 'color', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'color', 'ownerId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.color is string && data.color.size() <= 40 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEquipment(data) {
+      return data.keys().hasAll(['id', 'areaId', 'name', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'areaId', 'name', 'manufacturer', 'model', 'serial',
+          'criticality', 'description', 'accumulatedHours', 'totalHours',
+          'alerts', 'history', 'attachments', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.areaId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        (!('manufacturer' in data) || isValidOptionalString(data.manufacturer, 120)) &&
+        (!('model' in data) || isValidOptionalString(data.model, 120)) &&
+        (!('serial' in data) || isValidOptionalString(data.serial, 120)) &&
+        (!('criticality' in data) || isValidOptionalString(data.criticality, 40)) &&
+        (!('description' in data) || isValidOptionalString(data.description, 2000)) &&
+        (!('accumulatedHours' in data) || (data.accumulatedHours is number && data.accumulatedHours >= 0)) &&
+        (!('totalHours' in data) || (data.totalHours is number && data.totalHours >= 0)) &&
+        (!('alerts' in data) || isValidBoundedList(data.alerts, 100)) &&
+        (!('history' in data) || isValidBoundedList(data.history, 250)) &&
+        (!('attachments' in data) || isValidBoundedList(data.attachments, 20)) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPmsTask(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'frequencyType', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'category', 'frequencyType', 'everyValue', 'timeUnit',
+          'intervalDays', 'nextDate', 'intervalHours', 'currentHours', 'targetHours',
+          'lastDate', 'instructions', 'history', 'attachments', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.category is string && data.category.size() <= 100 &&
+        data.frequencyType in ['time', 'hours'] &&
+        (!('everyValue' in data) || data.everyValue is number) &&
+        (!('timeUnit' in data) || isValidOptionalString(data.timeUnit, 20)) &&
+        (!('intervalDays' in data) || data.intervalDays is number) &&
+        (!('nextDate' in data) || isValidOptionalString(data.nextDate, 20)) &&
+        (!('intervalHours' in data) || data.intervalHours is number) &&
+        (!('currentHours' in data) || (data.currentHours is number && data.currentHours >= 0)) &&
+        (!('targetHours' in data) || (data.targetHours is number && data.targetHours >= 0)) &&
+        (!('lastDate' in data) || isValidOptionalString(data.lastDate, 20)) &&
+        (!('instructions' in data) || isValidOptionalString(data.instructions, 2000)) &&
+        (!('history' in data) || isValidBoundedList(data.history, 250)) &&
+        (!('attachments' in data) || isValidBoundedList(data.attachments, 20)) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSparePart(data) {
+      return data.keys().hasAll(['id', 'name', 'quantity', 'minimum', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'section', 'equipmentName', 'name', 'partNumber', 'manufacturer',
+          'quantity', 'minimum', 'location', 'notes', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        (!('section' in data) || isValidOptionalString(data.section, 160)) &&
+        (!('equipmentName' in data) || isValidOptionalString(data.equipmentName, 160)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        (!('partNumber' in data) || isValidOptionalString(data.partNumber, 100)) &&
+        (!('manufacturer' in data) || isValidOptionalString(data.manufacturer, 120)) &&
+        data.quantity is number && data.quantity >= 0 &&
+        data.minimum is number && data.minimum >= 0 &&
+        (!('location' in data) || isValidOptionalString(data.location, 160)) &&
+        (!('notes' in data) || isValidOptionalString(data.notes, 500)) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkOrder(data) {
+      return data.keys().hasAll(['id', 'woNumber', 'equipmentOrSystem', 'taskTitle', 'status', 'priority', 'issueDate', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'woNumber', 'origin', 'equipmentOrSystem', 'taskTitle', 'hoursRef',
+          'status', 'priority', 'assignedTo', 'createdBy', 'issueDate', 'dueDate',
+          'notes', 'completedDate', 'completedBy', 'attachments', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.woNumber is string && data.woNumber.matches('^WO-[0-9]{4}-[0-9]{4}$') &&
+        (!('origin' in data) || isValidOptionalString(data.origin, 80)) &&
+        data.equipmentOrSystem is string && data.equipmentOrSystem.size() >= 1 && data.equipmentOrSystem.size() <= 200 &&
+        data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 200 &&
+        (!('hoursRef' in data) || isValidOptionalString(data.hoursRef, 60)) &&
+        data.status in ['Open', 'In Progress', 'Completed'] &&
+        data.priority in ['High', 'Medium', 'Low'] &&
+        (!('assignedTo' in data) || isValidOptionalString(data.assignedTo, 120)) &&
+        (!('createdBy' in data) || isValidOptionalString(data.createdBy, 120)) &&
+        data.issueDate is string && data.issueDate.size() <= 20 &&
+        (!('dueDate' in data) || isValidOptionalString(data.dueDate, 20)) &&
+        (!('notes' in data) || isValidOptionalString(data.notes, 2000)) &&
+        (!('completedDate' in data) || isValidOptionalString(data.completedDate, 20)) &&
+        (!('completedBy' in data) || isValidOptionalString(data.completedBy, 120)) &&
+        (!('attachments' in data) || isValidBoundedList(data.attachments, 20)) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSurveyLog(data) {
+      return data.keys().hasAll(['id', 'date', 'category', 'equipmentOrArea', 'task', 'user', 'ownerId', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'timestamp', 'date', 'category', 'equipmentOrArea', 'task',
+          'hours', 'description', 'user', 'partsUsedSummary', 'attachments', 'ownerId', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        (!('timestamp' in data) || isValidOptionalString(data.timestamp, 40)) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.category is string && data.category.size() <= 60 &&
+        data.equipmentOrArea is string && data.equipmentOrArea.size() <= 200 &&
+        data.task is string && data.task.size() <= 200 &&
+        (!('hours' in data) || isValidOptionalString(data.hours, 60)) &&
+        (!('description' in data) || isValidOptionalString(data.description, 2500)) &&
+        data.user is string && data.user.size() <= 120 &&
+        (!('partsUsedSummary' in data) || isValidOptionalString(data.partsUsedSummary, 1000)) &&
+        (!('attachments' in data) || isValidBoundedList(data.attachments, 20)) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'date', 'user', 'action', 'module', 'target', 'ownerId', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'timestamp', 'date', 'user', 'action', 'module', 'target', 'details', 'ownerId', 'createdAt']) &&
+        isValidId(data.id) &&
+        (!('timestamp' in data) || isValidOptionalString(data.timestamp, 40)) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.user is string && data.user.size() <= 120 &&
+        data.action is string && data.action.size() <= 80 &&
+        data.module is string && data.module.size() <= 60 &&
+        data.target is string && data.target.size() <= 200 &&
+        (!('details' in data) || isValidOptionalString(data.details, 1500)) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================
+    // STARTUP HEALTH CHECK DOC
+    // =========================================================
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // =========================================================
+    // TRUSTED ADMINS COLLECTION
+    // =========================================================
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // =========================================================
+    // MASTER VESSEL DOCUMENT & SUBCOLLECTIONS
+    // =========================================================
+    match /vessels/{vesselId} {
+      allow get: if isValidId(vesselId) && (isAdmin() || isActiveMember(vesselId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isAdmin() && isValidId(vesselId) && isValidVessel(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(vesselId) && isValidVessel(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (hasMemberPerm(vesselId, 'manageBackups') && incoming().diff(existing()).affectedKeys().hasOnly(['lastBackupDate', 'lastBackupBy', 'updatedAt', 'updatedBy'])) ||
+          (hasMemberPerm(vesselId, 'completePms') && incoming().diff(existing()).affectedKeys().hasOnly(['nextWoNumber', 'updatedAt', 'updatedBy']))
+        );
+      allow delete: if isAdmin() && isValidId(vesselId);
+
+      // Members (PII isolated: readable only by self or Admin)
+      match /members/{memberId} {
+        allow get: if isVerifiedUser() && isValidId(vesselId) && isValidId(memberId) && (request.auth.uid == memberId || isAdmin() || hasMemberPerm(vesselId, 'manageUsers'));
+        allow list: if isAdmin() || hasMemberPerm(vesselId, 'manageUsers');
+        allow create: if (isAdmin() || hasMemberPerm(vesselId, 'manageUsers')) &&
+          isValidId(vesselId) && isValidId(memberId) && isValidMember(incoming()) &&
+          incoming().uid == memberId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(vesselPath(vesselId));
+        allow update: if (isAdmin() || hasMemberPerm(vesselId, 'manageUsers')) &&
+          isValidId(vesselId) && isValidId(memberId) && isValidMember(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'roleLabel', 'email', 'active',
+            'manageUsers', 'manageAreasEquipment', 'deleteEquipment',
+            'managePms', 'completePms', 'deletePms',
+            'manageSpares', 'deleteSpares', 'printReports', 'manageBackups',
+            'updatedAt'
+          ]);
+        allow delete: if (isAdmin() || hasMemberPerm(vesselId, 'manageUsers')) && isValidId(vesselId) && isValidId(memberId) && memberId != request.auth.uid;
+      }
+
+      // Areas
+      match /areas/{areaId} {
+        allow get: if isValidId(vesselId) && isValidId(areaId) && canReadVessel(vesselId);
+        allow list: if canReadVessel(vesselId);
+        allow create: if hasMemberPerm(vesselId, 'manageAreasEquipment') &&
+          isValidId(vesselId) && isValidId(areaId) && isValidArea(incoming()) &&
+          incoming().id == areaId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(vesselPath(vesselId));
+        allow update: if hasMemberPerm(vesselId, 'manageAreasEquipment') &&
+          isValidId(vesselId) && isValidId(areaId) && isValidArea(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'updatedAt']);
+        allow delete: if hasMemberPerm(vesselId, 'deleteEquipment') && isValidId(vesselId) && isValidId(areaId);
+      }
+
+      // Equipment
+      match /equipment/{equipmentId} {
+        allow get: if isValidId(vesselId) && isValidId(equipmentId) && canReadVessel(vesselId);
+        allow list: if canReadVessel(vesselId);
+        allow create: if hasMemberPerm(vesselId, 'manageAreasEquipment') &&
+          isValidId(vesselId) && isValidId(equipmentId) && isValidEquipment(incoming()) &&
+          incoming().id == equipmentId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(vesselPath(vesselId));
+        allow update: if isVerifiedUser() && isValidId(vesselId) && isValidId(equipmentId) && isValidEquipment(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (hasMemberPerm(vesselId, 'manageAreasEquipment') && incoming().diff(existing()).affectedKeys().hasOnly([
+              'areaId', 'name', 'manufacturer', 'model', 'serial', 'criticality', 'description',
+              'accumulatedHours', 'totalHours', 'alerts', 'history', 'attachments', 'updatedAt'
+            ])) ||
+            (hasMemberPerm(vesselId, 'completePms') && incoming().diff(existing()).affectedKeys().hasOnly([
+              'accumulatedHours', 'alerts', 'history', 'attachments', 'updatedAt'
+            ]))
+          );
+        allow delete: if hasMemberPerm(vesselId, 'deleteEquipment') && isValidId(vesselId) && isValidId(equipmentId);
+      }
+
+      // Preventive PMS Tasks
+      match /pmsTasks/{taskId} {
+        allow get: if isValidId(vesselId) && isValidId(taskId) && canReadVessel(vesselId);
+        allow list: if canReadVessel(vesselId);
+        allow create: if hasMemberPerm(vesselId, 'managePms') &&
+          isValidId(vesselId) && isValidId(taskId) && isValidPmsTask(incoming()) &&
+          incoming().id == taskId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(vesselPath(vesselId));
+        allow update: if isVerifiedUser() && isValidId(vesselId) && isValidId(taskId) && isValidPmsTask(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (hasMemberPerm(vesselId, 'managePms') && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'frequencyType', 'everyValue', 'timeUnit', 'intervalDays',
+              'nextDate', 'intervalHours', 'currentHours', 'targetHours', 'lastDate',
+              'instructions', 'history', 'attachments', 'updatedAt'
+            ])) ||
+            (hasMemberPerm(vesselId, 'completePms') && incoming().diff(existing()).affectedKeys().hasOnly([
+              'nextDate', 'currentHours', 'targetHours', 'lastDate', 'history', 'attachments', 'updatedAt'
+            ]))
+          );
+        allow delete: if hasMemberPerm(vesselId, 'deletePms') && isValidId(vesselId) && isValidId(taskId);
+      }
+
+      // Spare Parts
+      match /spareParts/{spareId} {
+        allow get: if isValidId(vesselId) && isValidId(spareId) && canReadVessel(vesselId);
+        allow list: if canReadVessel(vesselId);
+        allow create: if hasMemberPerm(vesselId, 'manageSpares') &&
+          isValidId(vesselId) && isValidId(spareId) && isValidSparePart(incoming()) &&
+          incoming().id == spareId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(vesselPath(vesselId));
+        allow update: if isVerifiedUser() && isValidId(vesselId) && isValidId(spareId) && isValidSparePart(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (hasMemberPerm(vesselId, 'manageSpares') && incoming().diff(existing()).affectedKeys().hasOnly([
+              'section', 'equipmentName', 'name', 'partNumber', 'manufacturer', 'quantity', 'minimum', 'location', 'notes', 'updatedAt'
+            ])) ||
+            (hasMemberPerm(vesselId, 'completePms') && incoming().diff(existing()).affectedKeys().hasOnly([
+              'quantity', 'updatedAt'
+            ]))
+          );
+        allow delete: if hasMemberPerm(vesselId, 'deleteSpares') && isValidId(vesselId) && isValidId(spareId);
+      }
+
+      // Saved Sequential Work Orders (terminal state locked when Completed unless Admin)
+      match /workOrders/{woId} {
+        allow get: if isValidId(vesselId) && isValidId(woId) && canReadVessel(vesselId);
+        allow list: if canReadVessel(vesselId);
+        allow create: if hasMemberPerm(vesselId, 'completePms') &&
+          isValidId(vesselId) && isValidId(woId) && isValidWorkOrder(incoming()) &&
+          incoming().id == woId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(vesselPath(vesselId));
+        allow update: if isVerifiedUser() && isValidId(vesselId) && isValidId(woId) && isValidWorkOrder(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().woNumber == existing().woNumber &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              existing().status != 'Completed' &&
+              hasMemberPerm(vesselId, 'completePms') &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'priority', 'assignedTo', 'dueDate', 'notes', 'completedDate', 'completedBy', 'attachments', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isAdmin() && isValidId(vesselId) && isValidId(woId);
+      }
+
+      // Official Survey Log (append-only; delete restricted to Admin)
+      match /surveyLogs/{logId} {
+        allow get: if isValidId(vesselId) && isValidId(logId) && canReadVessel(vesselId);
+        allow list: if canReadVessel(vesselId);
+        allow create: if (hasMemberPerm(vesselId, 'completePms') || hasMemberPerm(vesselId, 'manageSpares')) &&
+          isValidId(vesselId) && isValidId(logId) && isValidSurveyLog(incoming()) &&
+          incoming().id == logId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(vesselPath(vesselId));
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(vesselId) && isValidId(logId);
+      }
+
+      // Immutable Change / Audit Log (append-only; Read-Only viewers cannot forge entries)
+      match /auditLogs/{auditId} {
+        allow get: if isValidId(vesselId) && isValidId(auditId) && canReadVessel(vesselId);
+        allow list: if canReadVessel(vesselId);
+        allow create: if (
+            isAdmin() ||
+            hasMemberPerm(vesselId, 'manageAreasEquipment') ||
+            hasMemberPerm(vesselId, 'managePms') ||
+            hasMemberPerm(vesselId, 'completePms') ||
+            hasMemberPerm(vesselId, 'manageSpares') ||
+            hasMemberPerm(vesselId, 'manageBackups') ||
+            hasMemberPerm(vesselId, 'manageUsers')
+          ) &&
+          isValidId(vesselId) && isValidId(auditId) && isValidAuditLog(incoming()) &&
+          incoming().id == auditId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(vesselPath(vesselId));
+        allow update, delete: if false;
+      }
+    }
+  }
+}
